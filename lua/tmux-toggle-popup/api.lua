@@ -14,9 +14,17 @@ local M = {
 local config = require("tmux-toggle-popup.config")
 local log = require("tmux-toggle-popup.log")
 local utils = require("tmux-toggle-popup.utils")
-local Job = require("plenary.job")
 
 local AUGROUP_TO_KILL = "tmux-toggle-popup.to-kill"
+local TIMEOUT = 1000
+
+---@param args string[]
+---@return string[] stdout, integer code
+local function tmux(args)
+  local result = vim.system(vim.list_extend({ "tmux" }, args), { text = true }):wait(TIMEOUT)
+
+  return vim.split(result.stdout or "", "\n", { trimempty = true }), result.code
+end
 
 ---@alias tmux-toggle-popup.Backend "legacy-popup" | "floating-pane"
 
@@ -195,20 +203,19 @@ function M.open(opts)
   M.cache_tmux_toggle_command()
 
   log.debug("Trying to spawn a new tmux command with: %s with arguments %s", M._.toggle_command, args)
-  Job:new({
-    command = M._.toggle_command,
-    args = args,
-    detached = true,
-    on_exit = function(j, code)
-      if code > 0 then
-        log.error("Can not spawn tmux command: %d -> %s", code, j:stderr_result())
+  vim.system(
+    vim.list_extend({ M._.toggle_command }, args),
+    { detach = true, text = true },
+    vim.schedule_wrap(function(result)
+      if result.code > 0 then
+        log.error("Can not spawn tmux command: %d -> %s", result.code, result.stderr)
 
         return
       end
 
-      log.debug("Finished tmux command: %s", j:result())
-    end,
-  }):start()
+      log.debug("Finished tmux command: %s", result.stdout)
+    end)
+  )
 
   M._.sessions[session] = opts
 
@@ -217,8 +224,7 @@ function M.open(opts)
       group = vim.api.nvim_create_augroup(AUGROUP_TO_KILL, { clear = false }),
       pattern = "*",
       callback = function()
-        ---@diagnostic disable-next-line: missing-fields
-        M.kill_session(session, { detached = true }):start()
+        M.kill_session(session)
       end,
     })
   end
@@ -228,12 +234,9 @@ end
 
 function M.cache_tmux_toggle_command()
   if not M._.toggle_command then
-    local stdout, _ = Job:new({
-      command = "tmux",
-      args = { "display", "-p", "#{@popup-toggle}" },
-    }):sync(1000)
+    local stdout, _ = tmux({ "display", "-p", "#{@popup-toggle}" })
 
-    if not stdout or #stdout == 0 or #stdout > 1 then
+    if #stdout ~= 1 then
       error("Can not cache toggle script address.")
     end
 
@@ -245,12 +248,9 @@ end
 
 function M.cache_tmux_popup_backend()
   if not M._.backend then
-    local stdout, _ = Job:new({
-      command = "tmux",
-      args = { "display", "-p", "#{@popup-backend}" },
-    }):sync(1000)
+    local stdout, _ = tmux({ "display", "-p", "#{@popup-backend}" })
 
-    if not stdout or #stdout > 1 then
+    if #stdout > 1 then
       error("Can not cache popup backend.")
     end
 
@@ -272,24 +272,17 @@ function M.close()
   M.cache_tmux_popup_backend()
 
   if M._.backend == "floating-pane" then
-    local stdout, _ = Job:new({
-      command = "tmux",
-      args = { "list-panes", "-t", vim.env["TMUX_PANE"], "-F", "#{pane_modal_flag} #{pane_id}" },
-    }):sync(1000)
+    local stdout, _ = tmux({ "list-panes", "-t", vim.env["TMUX_PANE"], "-F", "#{pane_modal_flag} #{pane_id}" })
 
-    for _, line in ipairs(stdout or {}) do
+    for _, line in ipairs(stdout) do
       local modal, pane = line:match("^(%d) (%%%d+)$")
 
       if modal == "1" then
-        local job = Job:new({
-          command = "tmux",
-          args = { "kill-pane", "-t", pane },
-        })
-        job:sync(1000)
+        local _, code = tmux({ "kill-pane", "-t", pane })
 
         log.debug("Closed floating pane: %s", pane)
 
-        return job.code == 0
+        return code == 0
       end
     end
 
@@ -298,24 +291,17 @@ function M.close()
     return false
   end
 
-  local stdout, _ = Job:new({
-    command = "tmux",
-    args = { "display-message", "-p", "-t", vim.env["TMUX_PANE"], "#{client_tty}" },
-  }):sync(1000)
+  local stdout, _ = tmux({ "display-message", "-p", "-t", vim.env["TMUX_PANE"], "#{client_tty}" })
 
-  if not stdout or #stdout == 0 or stdout[1] == "" then
+  if #stdout == 0 or stdout[1] == "" then
     log.debug("Can not find the client for: %s", vim.env["TMUX_PANE"])
 
     return false
   end
 
-  local job = Job:new({
-    command = "tmux",
-    args = { "display-popup", "-c", stdout[1], "-C" },
-  })
-  job:sync(1000)
+  local _, code = tmux({ "display-popup", "-c", stdout[1], "-C" })
 
-  return job.code == 0
+  return code == 0
 end
 
 --- Aborts the kill process on the matching popup.
@@ -381,8 +367,7 @@ function M.kill(opts)
     return
   end
 
-  ---@diagnostic disable-next-line: missing-fields
-  M.kill_session(session, { detached = true }):start()
+  M.kill_session(session)
 
   M._.sessions[session] = nil
 
@@ -398,8 +383,7 @@ function M.kill_all()
   end
 
   for _, session in ipairs(vim.tbl_keys(M._.sessions)) do
-    ---@diagnostic disable-next-line: missing-fields
-    M.kill_session(session, { detached = true }):start()
+    M.kill_session(session)
   end
 
   log.info("Killed tmux sessions: %s", table.concat(vim.tbl_keys(M._.sessions), ", "))
@@ -416,16 +400,9 @@ function M.format(opts)
 
   log.debug("Trying to interpolate popup name: %s", opts.id_format)
 
-  local stdout, code = Job:new({
-    command = "tmux",
-    args = {
-      "display",
-      "-p",
-      opts.id_format,
-    },
-  }):sync(1000)
+  local stdout, code = tmux({ "display", "-p", opts.id_format })
 
-  if not stdout or #stdout == 0 then
+  if #stdout == 0 then
     error(("Can not interpolate popup name: %s"):format(opts.id_format))
   end
 
@@ -558,17 +535,9 @@ end
 
 ---
 ---@param session string
----@param opts? Job
----@return Job
-function M.kill_session(session, opts)
-  return Job:new(vim.tbl_extend("force", opts or {}, {
-    command = "tmux",
-    args = {
-      "kill-session",
-      "-t",
-      session,
-    },
-  }))
+---@return vim.SystemObj
+function M.kill_session(session)
+  return vim.system({ "tmux", "kill-session", "-t", session }, { detach = true })
 end
 
 ---Checks if a tmux session exists.
@@ -589,18 +558,9 @@ function M.has_session(opts)
     return false
   end
 
-  local job = Job:new({
-    command = "tmux",
-    args = {
-      "has-session",
-      "-t",
-      session,
-    },
-  })
+  local _, code = tmux({ "has-session", "-t", session })
 
-  job:sync(1000)
-
-  return job.code == 0
+  return code == 0
 end
 
 return M
