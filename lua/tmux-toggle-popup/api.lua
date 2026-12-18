@@ -55,43 +55,37 @@ local AUGROUP_TO_KILL = "tmux-toggle-popup.to-kill"
 
 ---@param opts tmux-toggle-popup.SessionIdentifier
 function M.validate_session_identifier(opts)
-  vim.validate({
-    name = { opts.name, "string", true },
-    id_format = { opts.id_format, "string", true },
-  })
+  vim.validate("name", opts.name, "string", true)
+  vim.validate("id_format", opts.id_format, "string", true)
 end
 
 ---@param opts tmux-toggle-popup.Session
 function M.validate_session_options(opts)
-  vim.validate({
-    flags = { opts.flags, "table", true },
-    id_format = { opts.id_format, "string", true },
-    command = { opts.command, "table", true },
-    env = { opts.env, { "function", "table" }, true },
-    on_init = { opts.on_init, "table", true },
-    before_open = { opts.before_open, "table", true },
-    after_close = { opts.after_close, "table", true },
-    toggle = { opts.toggle, "table", true },
-    kill = { opts.kill, "boolean", true },
-    height = { opts.height, { "number", "function" }, true },
-    width = { opts.height, { "number", "function" }, true },
-  })
+  vim.validate("flags", opts.flags, "table", true)
+  vim.validate("id_format", opts.id_format, "string", true)
+  vim.validate("command", opts.command, "table", true)
+  vim.validate("env", opts.env, { "function", "table" }, true)
+  vim.validate("on_init", opts.on_init, "table", true)
+  vim.validate("before_open", opts.before_open, "table", true)
+  vim.validate("after_close", opts.after_close, "table", true)
+  vim.validate("toggle", opts.toggle, "table", true)
+  vim.validate("kill", opts.kill, "boolean", true)
+  vim.validate("height", opts.height, { "number", "function" }, true)
+  vim.validate("width", opts.height, { "number", "function" }, true)
 end
 
 ---@param opts tmux-toggle-popup.Flags
 function M.validate_session_flags(opts)
-  vim.validate({
-    no_border = { opts.no_border, "boolean", true },
-    close = { opts.close, "boolean", true },
-    close_on_exit = { opts.close_on_exit, { "string", "boolean" }, true },
-    border = { opts.border, "string", true },
-    target_client = { opts.target_client, "string", true },
-    start_directory = { opts.start_directory, { "function", "string" }, true },
-    popup_style = { opts.popup_style, "string", true },
-    border_style = { opts.border_style, "string", true },
-    target_pane = { opts.target_pane, "string", true },
-    title = { opts.title, { "function", "string" }, true },
-  })
+  vim.validate("no_border", opts.no_border, "boolean", true)
+  vim.validate("close", opts.close, "boolean", true)
+  vim.validate("close_on_exit", opts.close_on_exit, { "string", "boolean" }, true)
+  vim.validate("border", opts.border, "string", true)
+  vim.validate("target_client", opts.target_client, "string", true)
+  vim.validate("start_directory", opts.start_directory, { "function", "string" }, true)
+  vim.validate("popup_style", opts.popup_style, "string", true)
+  vim.validate("border_style", opts.border_style, "string", true)
+  vim.validate("target_pane", opts.target_pane, "string", true)
+  vim.validate("title", opts.title, { "function", "string" }, true)
 end
 
 ---@param opts? tmux-toggle-popup.Session

@@ -70,9 +70,7 @@ end
 function M.setup(config)
   M.options = vim.tbl_deep_extend("force", {}, defaults, config or {})
 
-  vim.validate({
-    log_level = { M.options.log_level, "number", true },
-  })
+  vim.validate("log_level", M.options.log_level, "number", true)
 
   require("tmux-toggle-popup.api").validate_session_identifier(M.options)
   require("tmux-toggle-popup.api").validate_session_options(M.options)
