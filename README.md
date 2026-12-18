@@ -49,13 +49,11 @@ set -g @popup-backend 'floating-pane'
 
 ### `lazy.nvim`
 
+Requires Neovim 0.11 or later and has no plugin dependencies.
+
 ```lua
 {
   "cenk1cenk2/tmux-toggle-popup.nvim",
-  dependencies = {
-    -- https://github.com/nvim-lua/plenary.nvim
-    "nvim-lua/plenary.nvim",
-  },
 }
 ```
 
